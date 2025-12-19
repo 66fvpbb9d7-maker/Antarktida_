@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Антарктида</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{
+--bg:#0f172a;--p:#111827;--p2:#1f2937;
+--t:#e5e7eb;--a:#38bdf8
+}
+.light{
+--bg:#f3f4f6;--p:#fff;--p2:#e5e7eb;
+--t:#111827;--a:#0284c7
+}
+*{box-sizing:border-box;font-family:system-ui}
+body{margin:0;background:var(--bg);color:var(--t);height:100vh;display:flex}
+.sidebar{width:260px;background:var(--p);padding:12px;overflow:auto}
+.logo{font-size:20px;font-weight:700;color:var(--a)}
+.profile{margin:12px 0;padding:12px;border-radius:12px;
+background:linear-gradient(135deg,#0ea5e9,#0369a1)}
+.chat{flex:1;display:flex;flex-direction:column}
+.header{padding:10px;background:var(--p);display:flex;justify-content:space-between}
+.messages{flex:1;padding:12px;overflow:auto}
+.msg{background:var(--p2);padding:10px;border-radius:12px;margin:6px 0;max-width:70%}
+.me{margin-left:auto;background:var(--a);color:white}
+.input{display:flex;padding:12px;background:var(--p)}
+input,select{width:100%;padding:8px;border:none;border-radius:8px;margin:4px 0}
+button{padding:8px;border:none;border-radius:8px;background:var(--a);color:white;margin:2px 0}
+.small{font-size:12px;color:#9ca3af}
+.auth{position:fixed;inset:0;background:var(--bg);
+display:flex;align-items:center;justify-content:center}
+.box{background:var(--p);padding:16px;border-radius:16px;width:300px}
+.item{padding:6px;border-radius:8px;cursor:pointer}
+.item:hover{background:var(--p2)}
+.channel{padding-left:12px;font-size:14px}
+.call{background:#16a34a}
+.end{background:#dc2626}
+</style>
+</head>
+
+<body>
+
+<div class="auth" id="auth">
+  <div class="box">
+    <h3>❄ Антарктида</h3>
+    <input id="u" placeholder="Ник">
+    <input id="p" type="password" placeholder="Пароль">
+    <input id="k" type="password" placeholder="Passkey (FaceID)">
+    <button onclick="register()">Регистрация</button>
+    <button onclick="login()">Вход</button>
+    <div id="err" class="small"></div>
+  </div>
+</div>
+
+<div class="sidebar">
+  <div class="logo">❄ Антарктида</div>
+
+  <div class="profile" id="profile">
+    <div id="me"></div>
+    <input type="color" id="color">
+    <button onclick="setBg()">Фон профиля</button>
+  </div>
+
+  <button onclick="toggleTheme()">🌗 Тема</button>
+  <hr>
+
+  <button onclick="createGroup()">➕ Группа</button>
+  <div id="groups"></div>
+</div>
+
+<div class="chat">
+  <div class="header">
+    <div id="chatTitle">Чат</div>
+    <div>
+      <button class="call" onclick="startCall()">📞</button>
+      <button class="end" onclick="endCall()">✖</button>
+    </div>
+  </div>
+
+  <div class="messages" id="messages"></div>
+
+  <div class="input">
+    <input id="msg" placeholder="Сообщение">
+    <button onclick="send()">➤</button>
+  </div>
+</div>
+
+<script>
+let users = JSON.parse(localStorage.users||"[]");
+let groups = JSON.parse(localStorage.groups||"[]");
+let currentUser="", currentChat="";
+let stream=null;
+
+function save(){
+ localStorage.users=JSON.stringify(users);
+ localStorage.groups=JSON.stringify(groups);
+}
+
+function register(){
+ if(users.find(x=>x.u===u.value))
+  return err.textContent="Ник занят";
+ users.push({u:u.value,p:p.value,k:k.value});
+ save(); err.textContent="Готово!";
+}
+
+function login(){
+ let x=users.find(x=>x.u===u.value&&x.p===p.value&&x.k===k.value);
+ if(!x) return err.textContent="Ошибка входа";
+ currentUser=x.u; auth.style.display="none";
+ me.textContent=currentUser;
+ renderGroups();
+}
+
+function toggleTheme(){document.body.classList.toggle("light")}
+function setBg(){
+ profile.style.background=`linear-gradient(135deg,${color.value},#000)`
+}
+
+function createGroup(){
+ let name=prompt("Название группы");
+ if(!name) return;
+ groups.push({
+   name,
+   owner: currentUser,
+   admins: [currentUser],
+   channels: ["общий"]
+ });
+ save(); renderGroups();
+}
+
+function renderGroups(){
+ groupsDiv.innerHTML="";
+ groups.forEach(g=>{
+  let d=document.createElement("div");
+  d.className="item";
+  d.textContent="📁 "+g.name;
+  groupsDiv.appendChild(d);
+
+  g.channels.forEach(c=>{
+   let ch=document.createElement("div");
+   ch.className="item channel";
+   ch.textContent="# "+c;
+   ch.onclick=()=>openChat(g.name+" / "+c);
+   groupsDiv.appendChild(ch);
+  });
+
+  if(g.admins.includes(currentUser)){
+   let add=document.createElement("button");
+   add.textContent="➕ Канал";
+   add.onclick=()=>{
+     let c=prompt("Название канала");
+     if(c){g.channels.push(c);save();renderGroups();}
+   };
+   groupsDiv.appendChild(add);
+  }
+ });
+}
+
+function openChat(name){
+ currentChat=name;
+ chatTitle.textContent=name;
+ messages.innerHTML="";
+}
+
+function send(){
+ if(!msg.value) return;
+ let d=document.createElement("div");
+ d.className="msg me";
+ d.textContent=msg.value;
+ messages.appendChild(d);
+ msg.value="";
+}
+
+async function startCall(){
+ if(stream) return;
+ stream = await navigator.mediaDevices.getUserMedia({audio:true});
+ alert("🔊 Звонок начат (локально, скрыт)");
+}
+function endCall(){
+ if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
+ alert("❌ Звонок завершён");
+}
+
+const groupsDiv=document.getElementById("groups");
+</script>
+
+</body>
+</html>
